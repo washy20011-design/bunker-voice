@@ -1,0 +1,81 @@
+{
+  "name": "bunker-p2p",
+  "version": "0.11.2",
+  "private": true,
+  "description": "Private peer-to-peer voice and chat for Windows",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "concurrently -k \"vite --config vite.config.ts\" \"tsc -p tsconfig.electron.json --watch\" \"tsc -p tsconfig.preload.json --watch\" \"wait-on tcp:5173 dist-electron/main.js dist-electron/preload.js && electron .\"",
+    "build": "npm run typecheck && vite build --config vite.config.ts && tsc -p tsconfig.electron.json && tsc -p tsconfig.preload.json && electron-builder --dir",
+    "dist": "npm run typecheck && vite build --config vite.config.ts && tsc -p tsconfig.electron.json && tsc -p tsconfig.preload.json && electron-builder --win nsis portable",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.electron.json && tsc --noEmit -p tsconfig.preload.json"
+  },
+  "dependencies": {
+    "firebase": "^11.1.0",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.bunker.privatep2p",
+    "productName": "Bunker Voice",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "build/icon.png",
+      "build/icon.ico",
+      "!node_modules/**"
+    ],
+    "extraResources": [
+      {
+        "from": "assets/sounds",
+        "to": "assets/sounds"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Bunker Voice",
+      "artifactName": "${productName} ${version} Setup.exe"
+    },
+    "portable": {
+      "artifactName": "${productName} ${version} Portable.exe"
+    }
+  }
+}

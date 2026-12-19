@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isRoomStale(roomData) {
+      return roomData.updatedAt is timestamp
+        && request.time.toMillis() - roomData.updatedAt.toMillis() > 120000;
+    }
+
+    function isPeerStale(peerData) {
+      return peerData.lastSeen is timestamp
+        && request.time.toMillis() - peerData.lastSeen.toMillis() > 45000;
+    }
+
+    function roomDoc(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    match /rooms/{roomId} {
+      allow read: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && roomId.matches('^[A-Za-z0-9_-]{1,48}$')
+        && request.resource.data.roomId == roomId
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.hasPassword is bool
+        && request.resource.data.passwordHash is string
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && request.resource.data.roomId == roomId
+        && request.resource.data.updatedAt == request.time
+        && (
+          (
+            request.resource.data.hasPassword == resource.data.hasPassword
+            && request.resource.data.passwordHash == resource.data.passwordHash
+            && request.resource.data.createdBy == resource.data.createdBy
+          )
+          || resource.data.createdBy == request.auth.uid
+          || isRoomStale(resource.data)
+        );
+
+      allow delete: if isSignedIn()
+        && (
+          resource.data.createdBy == request.auth.uid
+          || !resource.data.hasPassword
+          || isRoomStale(resource.data)
+        );
+
+      match /peers/{peerId} {
+        allow read: if isSignedIn();
+
+        allow create: if isSignedIn()
+          && request.resource.data.id == peerId
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 32
+          && request.resource.data.lastSeen == request.time
+          && (
+            !roomDoc(roomId).data.hasPassword
+            || request.resource.data.passwordHash == roomDoc(roomId).data.passwordHash
+          );
+
+        allow update: if isSignedIn()
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.id == peerId
+          && request.resource.data.lastSeen == request.time;
+
+        allow delete: if isSignedIn()
+          && (resource.data.uid == request.auth.uid || isPeerStale(resource.data));
+      }
+
+      match /signals/{pairId} {
+        allow read: if isSignedIn();
+
+        allow create, update: if isSignedIn()
+          && request.resource.data.updatedAt == request.time
+          && request.auth.uid in request.resource.data.participantUids;
+
+        allow delete: if isSignedIn()
+          && (
+            request.auth.uid in resource.data.participantUids
+            || (
+              resource.data.updatedAt is timestamp
+              && request.time.toMillis() - resource.data.updatedAt.toMillis() > 120000
+            )
+          );
+
+        match /offerCandidates/{candidateId} {
+          allow read, create, delete: if isSignedIn();
+        }
+
+        match /answerCandidates/{candidateId} {
+          allow read, create, delete: if isSignedIn();
+        }
+      }
+    }
+  }
+}
