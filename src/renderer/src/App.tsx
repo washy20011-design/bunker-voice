@@ -1395,26 +1395,21 @@ export function App() {
     });
   }, [authUser?.uid, authUser?.photoURL, name, joinedRoom]);
 
-  const startCallToRoomId = useCallback(
-    (targetRoomId: string) => {
-      const clean = targetRoomId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
-      if (!clean) return;
-      if (joinedRoom === clean) {
-        setView('voice');
-        return;
-      }
-      if (joinedRoom) {
-        leaveCall();
-      }
-      setRoomId(clean);
-      localStorage.setItem('bunker-last-room-id', clean);
+  const startCallToRoomId = (targetRoomId: string) => {
+    const clean = targetRoomId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48).toUpperCase();
+    if (!clean) return;
+    if (joinedRoom === clean) {
       setView('voice');
-      window.setTimeout(() => {
-        void joinCall();
-      }, 60);
-    },
-    [joinedRoom],
-  );
+      return;
+    }
+    if (joinedRoom) {
+      void leaveCall();
+    }
+    setRoomId(clean);
+    localStorage.setItem('bunker-last-room-id', clean);
+    setView('voice');
+    void joinCall(clean, true);
+  };
 
   const handleMinimizeToTrayChange = (enabled: boolean) => {
     saveMinimizeToTray(enabled);
@@ -1453,14 +1448,14 @@ export function App() {
     }
   };
 
-  const joinCall = async () => {
-    if (connecting || joinedRoom) return;
+  const joinCall = async (overrideRoomId?: string, forceReplace = false) => {
+    if (connecting || (!forceReplace && joinedRoom)) return;
     setCallError('');
     if (!isFirebaseConfigured) {
       setCallError('Сначала заполните firebase-config.js и настройте правила Firestore.');
       return;
     }
-    const cleanRoom = roomId.trim().toUpperCase();
+    const cleanRoom = (overrideRoomId ?? roomId).trim().toUpperCase();
     const cleanName = name.trim();
     if (!cleanRoom || !cleanName) {
       setCallError('Укажите ID комнаты и имя.');
