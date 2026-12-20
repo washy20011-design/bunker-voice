@@ -42,4 +42,7 @@ if (-not (Get-Command gh -ErrorAction SilentlyContinue)) {
 
 Write-Host "Publishing $tag to GitHub Releases ($repo)..."
 gh release create $tag $stagedExe $manifestPath --repo $repo --title "Bunker Voice $ver" --notes $Notes --latest
+if ($LASTEXITCODE -ne 0) {
+  throw "gh release create failed (exit code $LASTEXITCODE)"
+}
 Write-Host "Done! Public download: $downloadUrl"

@@ -365,6 +365,16 @@ export function SettingsModal({
             </div>
           </div>
           <div className="settings-version">Bunker Voice · {getAppVersion()}</div>
+          {electronHost && window.bunker?.checkForUpdates && (
+            <button
+              type="button"
+              className="secondary-button compact-btn"
+              style={{ marginTop: 6, width: '100%' }}
+              onClick={() => void window.bunker?.checkForUpdates?.()}
+            >
+              <RefreshCw size={13} /> Проверить обновления
+            </button>
+          )}
         </aside>
 
         <div className="settings-content">

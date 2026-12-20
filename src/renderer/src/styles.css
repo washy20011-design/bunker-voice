@@ -7565,3 +7565,59 @@ button:focus-visible {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   Bunker Voice 0.11.3 — Roles (Owner / Admin / Member) & Mod Controls
+   ========================================================= */
+
+.role-badge {
+  display: inline-block;
+  margin-left: 5px;
+  font-size: 11px;
+  vertical-align: middle;
+}
+
+.role-badge.admin {
+  color: #5865f2;
+}
+
+.peer-mod-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+.member:hover .peer-mod-actions {
+  opacity: 1;
+}
+
+.mod-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.mod-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: var(--text-primary);
+}
+
+.mod-mini-btn.active {
+  background: rgba(88, 101, 242, 0.35);
+  color: #fff;
+}
+
+.mod-mini-btn.danger:hover {
+  background: rgba(218, 55, 60, 0.35);
+  color: #ff7b7e;
+}

@@ -10,13 +10,15 @@ import {
   PhoneOff,
   Plus,
   Settings,
+  Shield,
   UserCircle,
+  UserX,
   Users,
   Video,
   Volume2,
 } from 'lucide-react';
 import { AnimatedDeafenIcon, AnimatedMicIcon } from './AnimatedAudioIcons';
-import { MAX_ROOM_PEERS, type PeerInfo, type PeerNetworkStats, type RoomStatus } from './services/webrtc';
+import { MAX_ROOM_PEERS, type PeerInfo, type PeerNetworkStats, type RoomRole, type RoomStatus } from './services/webrtc';
 import { formatAcceleratorLabel, type AudioDeviceItem } from './services/audioSettings';
 import type { AuthUserInfo } from './services/firebase';
 import type { PeerProfileSync } from './services/chatTypes';
@@ -63,6 +65,10 @@ type Props = {
   soundFlash?: { senderName: string; soundName: string } | null;
   onCollapse?: () => void;
   turnEnabled: boolean;
+  myRole?: RoomRole;
+  onKickPeer?: (peerUid: string) => void;
+  onForceMutePeer?: (peerUid: string, muted: boolean) => void;
+  onToggleAdminPeer?: (peerUid: string) => void;
 };
 
 function peerStateText(state: PeerInfo['connectionState']): string {
@@ -151,6 +157,10 @@ export function Sidebar({
   soundFlash,
   onCollapse,
   turnEnabled,
+  myRole = 'member',
+  onKickPeer,
+  onForceMutePeer,
+  onToggleAdminPeer,
 }: Props) {
   const [deviceMenu, setDeviceMenu] = useState<'input' | 'output' | null>(null);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -337,7 +347,11 @@ export function Sidebar({
                 <span className={`peer-dot ${peer.connectionState}`} />
               </div>
               <div className="member-info">
-                <strong>{peer.name}</strong>
+                <strong>
+                  {peer.name}
+                  {peer.role === 'owner' && <span className="role-badge owner" title="Владелец">👑</span>}
+                  {peer.role === 'admin' && <span className="role-badge admin" title="Админ">★</span>}
+                </strong>
                 <small>
                   {isFlashing
                     ? `🔊 ${soundFlash?.soundName}`
@@ -348,6 +362,36 @@ export function Sidebar({
                 {peer.cameraOn && <Video size={13} className="member-media-icon" />}
                 {peer.screenOn && <MonitorUp size={13} className="member-media-icon live" />}
                 {peer.muted && <MicOff size={13} className="member-muted-icon" />}
+                {(myRole === 'owner' || (myRole === 'admin' && peer.role === 'member')) && peer.role !== 'owner' && (
+                  <span className="peer-mod-actions" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      className="mod-mini-btn"
+                      title={peer.muted ? 'Снять принудительный мут' : 'Выключить микрофон'}
+                      onClick={() => onForceMutePeer?.(peer.uid, !peer.muted)}
+                    >
+                      <MicOff size={12} />
+                    </button>
+                    {myRole === 'owner' && (
+                      <button
+                        type="button"
+                        className={`mod-mini-btn ${peer.role === 'admin' ? 'active' : ''}`}
+                        title={peer.role === 'admin' ? 'Снять админку' : 'Назначить админом'}
+                        onClick={() => onToggleAdminPeer?.(peer.uid)}
+                      >
+                        <Shield size={12} />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="mod-mini-btn danger"
+                      title="Удалить из комнаты"
+                      onClick={() => onKickPeer?.(peer.uid)}
+                    >
+                      <UserX size={12} />
+                    </button>
+                  </span>
+                )}
               </div>
             </div>
           );

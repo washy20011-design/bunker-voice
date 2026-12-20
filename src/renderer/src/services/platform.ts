@@ -18,5 +18,5 @@ export function getAppVersion(): string {
   if (typeof window !== 'undefined' && window.bunker?.version) {
     return window.bunker.version;
   }
-  return '0.11.2';
+  return '0.11.3';
 }

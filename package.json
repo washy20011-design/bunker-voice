@@ -1,6 +1,6 @@
 {
   "name": "bunker-p2p",
-  "version": "0.11.2",
+  "version": "0.11.3",
   "private": true,
   "description": "Private peer-to-peer voice and chat for Windows",
   "main": "dist-electron/main.js",

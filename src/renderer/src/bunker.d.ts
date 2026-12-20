@@ -109,6 +109,7 @@ export interface BunkerBridge {
   listSoundboardAssets: () => Promise<SoundboardAssetsResult>;
   pickSoundFile: () => Promise<SoundAssetItem | null>;
   openSoundsDir: () => Promise<string>;
+  checkForUpdates?: () => Promise<{ available: boolean; version?: string }>;
 }
 
 declare global {

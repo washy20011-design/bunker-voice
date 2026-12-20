@@ -84,6 +84,7 @@ export interface BunkerBridge {
   onToggleMute: (listener: () => void) => () => void;
   syncTrayState: (state: TrayStatePayload) => void;
   trimMemory: () => void;
+  checkForUpdates: () => Promise<{ available: boolean; version?: string }>;
   onTrimMemoryRequest: (listener: () => void) => () => void;
   onToggleGameMode: (listener: () => void) => () => void;
   getDefaultDownloadDir: () => Promise<string>;
@@ -115,7 +116,7 @@ export interface BunkerBridge {
 
 const api: BunkerBridge = {
   platform: process.platform,
-  version: '0.11.2',
+  version: '0.11.3',
   minimizeWindow: () => ipcRenderer.send('bunker:window-minimize'),
   toggleMaximizeWindow: () => ipcRenderer.send('bunker:window-toggle-maximize'),
   closeWindow: () => ipcRenderer.send('bunker:window-close'),
@@ -151,6 +152,7 @@ const api: BunkerBridge = {
     }
     ipcRenderer.send('bunker:trim-memory');
   },
+  checkForUpdates: () => ipcRenderer.invoke('bunker:check-updates') as Promise<{ available: boolean; version?: string }>,
   onTrimMemoryRequest: (listener: () => void) => {
     const handler = () => {
       try {

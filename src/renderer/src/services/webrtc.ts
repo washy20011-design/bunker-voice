@@ -18,7 +18,7 @@ import { applySenderQuality, type VideoQualitySettings } from './mediaSettings';
 import { loadVoiceBitrate, tuneOpusSdp, type VoiceBitrateKbps } from './opusSdp';
 import type { ChatWireMessage } from './chatTypes';
 
-export const MAX_ROOM_PEERS = 4;
+export const MAX_ROOM_PEERS = 10;
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const STATS_INTERVAL_MS = 1_500;
 const ROOM_HEARTBEAT_EVERY = 3;
@@ -62,11 +62,14 @@ export type RoomStatus =
   | 'connected'
   | 'warning';
 
+export type RoomRole = 'owner' | 'admin' | 'member';
+
 export type PeerInfo = {
   id: string;
   uid: string;
   name: string;
   avatarUrl?: string;
+  role?: RoomRole;
   muted?: boolean;
   cameraOn?: boolean;
   screenOn?: boolean;
@@ -93,6 +96,9 @@ type RoomDoc = {
   hasPassword: boolean;
   passwordHash: string;
   createdBy: string;
+  adminUids?: string[];
+  kickedUids?: string[];
+  forceMutedUids?: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
 };
@@ -148,6 +154,9 @@ type Callbacks = {
   onFileChannelClosed?: (peerId: string) => void;
   onPeerLeft: (id: string) => void;
   onError: (message: string) => void;
+  onKicked?: () => void;
+  onForceMuted?: (muted: boolean) => void;
+  onRoleChange?: (myRole: RoomRole) => void;
 };
 
 function toMillis(value: unknown): number {
@@ -203,6 +212,11 @@ export class VoiceRoom {
   private sessions = new Map<string, PeerSession>();
   private peerInfos = new Map<string, PeerInfo>();
   private stopMembers?: Unsubscribe;
+  private stopRoomDoc?: Unsubscribe;
+  private ownerUid = '';
+  private adminUids = new Set<string>();
+  private kickedUids = new Set<string>();
+  private forceMutedUids = new Set<string>();
   private presence?: ReturnType<typeof doc>;
   private roomRef?: ReturnType<typeof doc>;
   private heartbeatTimer?: number;
@@ -244,6 +258,45 @@ export class VoiceRoom {
         lastSeen: serverTimestamp(),
       }).catch(() => undefined);
     }
+  }
+
+  getMyRole(): RoomRole {
+    return this.getRoleForUid(this.uid);
+  }
+
+  getRoleForUid(targetUid: string): RoomRole {
+    if (this.ownerUid && targetUid === this.ownerUid) return 'owner';
+    if (this.adminUids.has(targetUid)) return 'admin';
+    return 'member';
+  }
+
+  async toggleAdmin(targetUid: string): Promise<void> {
+    if (!this.roomRef || this.getMyRole() !== 'owner' || !targetUid || targetUid === this.ownerUid) return;
+    const next = new Set(this.adminUids);
+    if (next.has(targetUid)) next.delete(targetUid);
+    else next.add(targetUid);
+    await updateDoc(this.roomRef, { adminUids: Array.from(next) }).catch(() => undefined);
+  }
+
+  async kickPeer(targetUid: string): Promise<void> {
+    if (!this.roomRef || !targetUid || targetUid === this.ownerUid) return;
+    const myRole = this.getMyRole();
+    const targetRole = this.getRoleForUid(targetUid);
+    if (myRole === 'member' || (myRole === 'admin' && targetRole !== 'member')) return;
+    const next = new Set(this.kickedUids);
+    next.add(targetUid);
+    await updateDoc(this.roomRef, { kickedUids: Array.from(next) }).catch(() => undefined);
+  }
+
+  async forceMutePeer(targetUid: string, muted: boolean): Promise<void> {
+    if (!this.roomRef || !targetUid || targetUid === this.ownerUid) return;
+    const myRole = this.getMyRole();
+    const targetRole = this.getRoleForUid(targetUid);
+    if (myRole === 'member' || (myRole === 'admin' && targetRole !== 'member')) return;
+    const next = new Set(this.forceMutedUids);
+    if (muted) next.add(targetUid);
+    else next.delete(targetUid);
+    await updateDoc(this.roomRef, { forceMutedUids: Array.from(next) }).catch(() => undefined);
   }
 
   setMuted(muted: boolean): void {
@@ -673,6 +726,32 @@ export class VoiceRoom {
 
     void this.cleanupStaleSignals(stalePeerIds);
 
+    this.ownerUid = roomData && !isRoomExpired && roomData.createdBy ? roomData.createdBy : this.uid;
+    this.adminUids = new Set(roomData?.adminUids ?? []);
+    this.kickedUids = new Set(roomData?.kickedUids ?? []);
+    this.forceMutedUids = new Set(roomData?.forceMutedUids ?? []);
+    this.callbacks.onRoleChange?.(this.getMyRole());
+
+    this.stopRoomDoc = onSnapshot(roomRef, (snap) => {
+      if (this.stopped || !snap.exists()) return;
+      const d = snap.data() as Partial<RoomDoc>;
+      if (d.createdBy) this.ownerUid = d.createdBy;
+      this.adminUids = new Set(d.adminUids ?? []);
+      this.kickedUids = new Set(d.kickedUids ?? []);
+      const prevForced = this.forceMutedUids.has(this.uid);
+      this.forceMutedUids = new Set(d.forceMutedUids ?? []);
+      const nowForced = this.forceMutedUids.has(this.uid);
+      this.callbacks.onRoleChange?.(this.getMyRole());
+      if (this.kickedUids.has(this.uid)) {
+        this.callbacks.onKicked?.();
+        return;
+      }
+      if (nowForced !== prevForced && nowForced) {
+        this.callbacks.onForceMuted?.(true);
+      }
+      this.emitPeersAndStatus();
+    });
+
     this.callbacks.onStatusChange?.('waiting');
     this.stopMembers = onSnapshot(
       collection(roomRef, 'peers'),
@@ -938,7 +1017,10 @@ export class VoiceRoom {
   }
 
   private emitPeersAndStatus(): void {
-    const list = Array.from(this.peerInfos.values());
+    const list = Array.from(this.peerInfos.values()).map((p) => ({
+      ...p,
+      role: this.getRoleForUid(p.uid),
+    }));
     this.callbacks.onPeersChange(list);
     if (this.stopped) {
       this.callbacks.onStatusChange?.('offline');
@@ -1366,6 +1448,7 @@ export class VoiceRoom {
       this.statsTimer = undefined;
     }
     this.stopMembers?.();
+    this.stopRoomDoc?.();
 
     const peerIds = [...this.sessions.keys()];
     for (const id of peerIds) {

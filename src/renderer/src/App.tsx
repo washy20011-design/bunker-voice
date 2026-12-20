@@ -5,6 +5,7 @@ import {
   createRoomId,
   type PeerInfo,
   type PeerNetworkStats,
+  type RoomRole,
   type RoomStatus,
 } from './services/webrtc';
 import {
@@ -189,6 +190,7 @@ export function App() {
   const [joinedRoom, setJoinedRoom] = useState('');
   const [roomStatus, setRoomStatus] = useState<RoomStatus>('offline');
   const [peers, setPeers] = useState<PeerInfo[]>([]);
+  const [myRole, setMyRole] = useState<RoomRole>('member');
   const [networkStats, setNetworkStats] = useState<PeerNetworkStats[]>([]);
   const [callError, setCallError] = useState('');
   const [connecting, setConnecting] = useState(false);
@@ -673,15 +675,42 @@ export function App() {
 
   const openHardwareMic = useCallback(
     async (deviceId: string, prefs: AudioPreferences): Promise<MediaStream> => {
-      const audioConstraints: MediaTrackConstraints = {
+      const baseConstraints: MediaTrackConstraints = {
         echoCancellation: prefs.echoCancellation,
         noiseSuppression: prefs.noiseSuppression,
         autoGainControl: prefs.autoGainControl,
       };
       if (deviceId) {
-        audioConstraints.deviceId = { exact: deviceId };
+        try {
+          return await navigator.mediaDevices.getUserMedia({
+            audio: { ...baseConstraints, deviceId: { exact: deviceId } },
+            video: false,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.includes('not found') || msg.includes('NotFound') || msg.includes('Overconstrained')) {
+            // Selected mic was unplugged — gracefully fall back to system default
+            try {
+              return await navigator.mediaDevices.getUserMedia({
+                audio: baseConstraints,
+                video: false,
+              });
+            } catch {
+              throw new Error('Микрофон не найден. Подключите микрофон или проверьте разрешения Windows.');
+            }
+          }
+          throw err;
+        }
       }
-      return navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
+      try {
+        return await navigator.mediaDevices.getUserMedia({ audio: baseConstraints, video: false });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('not found') || msg.includes('NotFound')) {
+          throw new Error('Микрофон не найден. Подключите микрофон или проверьте разрешения Windows.');
+        }
+        throw err;
+      }
     },
     [],
   );
@@ -1116,15 +1145,30 @@ export function App() {
 
   const acquireCameraStream = async (prefs: CameraPreferences): Promise<MediaStream> => {
     const spec = getResolutionSpec(prefs.resolution);
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        deviceId: prefs.deviceId ? { exact: prefs.deviceId } : undefined,
-        width: { ideal: spec.width },
-        height: { ideal: spec.height },
-        frameRate: { ideal: prefs.fps },
-      },
-      audio: false,
-    });
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: prefs.deviceId ? { exact: prefs.deviceId } : undefined,
+          width: { ideal: spec.width },
+          height: { ideal: spec.height },
+          frameRate: { ideal: prefs.fps },
+        },
+        audio: false,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (prefs.deviceId && (msg.includes('not found') || msg.includes('NotFound') || msg.includes('Overconstrained'))) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: spec.width }, height: { ideal: spec.height }, frameRate: { ideal: prefs.fps } },
+          audio: false,
+        });
+      } else if (msg.includes('not found') || msg.includes('NotFound')) {
+        throw new Error('Веб-камера не найдена. Подключите камеру или проверьте разрешения Windows.');
+      } else {
+        throw err;
+      }
+    }
     const videoTrack = stream.getVideoTracks()[0];
     if (!videoTrack) {
       stream.getTracks().forEach((t) => t.stop());
@@ -1517,6 +1561,25 @@ export function App() {
           },
           onPeersChange: (list) => setPeers(list),
           onError: (message) => setCallError(message),
+          onRoleChange: (role) => setMyRole(role),
+          onKicked: () => {
+            showToast('Владелец или админ удалил вас из комнаты', 'warning');
+            void leaveCall();
+          },
+          onForceMuted: () => {
+            if (micRef.current) {
+              micRef.current = false;
+              setMic(false);
+              rawMicStreamRef.current?.getAudioTracks().forEach((track) => {
+                track.enabled = false;
+              });
+              if (activeMicTrackRef.current) {
+                activeMicTrackRef.current.enabled = false;
+              }
+              callRef.current?.setMuted(true);
+              showToast('Ваш микрофон был выключен модератором', 'warning');
+            }
+          },
         },
         roomPassword,
         !micRef.current,
@@ -1911,6 +1974,10 @@ export function App() {
           deaf={deaf}
           toggleDeaf={toggleDeaf}
           leaveCall={() => void leaveCall()}
+          myRole={myRole}
+          onKickPeer={(peerUid) => void callRef.current?.kickPeer(peerUid)}
+          onForceMutePeer={(peerUid, muted) => void callRef.current?.forceMutePeer(peerUid, muted)}
+          onToggleAdminPeer={(peerUid) => void callRef.current?.toggleAdmin(peerUid)}
           openSettings={() => setSettingsTab('voice')}
           onSelectSelfProfile={(r) =>
             setMiniProfileTarget({
