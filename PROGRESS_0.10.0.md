@@ -66,26 +66,14 @@
 
 ---
 
-## 4. Состояние Git (важно для нового чата!)
-- Последний коммит на `origin/main`: `b9108c8` (`Bunker Voice 0.11.2`).
-- **Локально НЕ закоммичены** правки версии `0.11.3` (хотя релиз `v0.11.3` на GitHub Releases уже опубликован):
-  - `package.json`
-  - `publish-release.ps1`
-  - `src/preload/preload.ts`
-  - `src/renderer/src/App.tsx`
-  - `src/renderer/src/Sidebar.tsx`
-  - `src/renderer/src/services/platform.ts`
-  - `src/renderer/src/services/webrtc.ts`
-  - `src/renderer/src/styles.css`
-  - `PROGRESS_0.10.0.md`
-
----
+## 4. Состояние Git
+- Все правки синхронизированы на `origin/main` (включая `0.11.3`, кнопку **«Проверить обновления»** и обновлённые `firestore.rules` + `updatedAt` для модерации ролей).
 
 ## 5. Что осталось / следующие шаги
-- [ ] Закоммитить и запушить изменения `0.11.3` (`git add -A && git commit -m "Bunker Voice 0.11.3: 10 peers, roles, device fallback" && git push`).
+- [ ] Опубликовать обновлённые `firestore.rules` в Firebase Console (`bunker-10` → Firestore Database → Rules), чтобы заработали поиск по нику, друзья, группы, ЛС и модерация ролей.
 - [ ] Провести живой тест на 2+ ПК:
-  - Автообновление `0.11.2 → 0.11.3` через окно «Да / Нет».
-  - Поиск людей по нику в Firestore (`bunker-10`), друзья, группы, ЛС (проверить `firestore.rules` при необходимости).
+  - Автообновление через окно «Да / Нет».
+  - Поиск людей по нику в Firestore (`bunker-10`), друзья, группы, ЛС.
   - Роли (Owner / Admin / Member), принудительный мут и кик.
   - Реальный FPS демонстрации экрана в режиме «Приоритетный разговор».
-- [ ] (Опционально) Добавить в настройки кнопку **«Проверить обновления»** (IPC `bunker:check-updates` уже зарегистрирован в `src/main/main.ts`, осталось пробросить в `preload.ts` и `SettingsModal.tsx`).
+- [ ] Собрать `0.11.4` с кнопкой **«Проверить обновления»** и фиксом `updatedAt` в модерации (`publish-release.ps1`).

@@ -275,7 +275,7 @@ export class VoiceRoom {
     const next = new Set(this.adminUids);
     if (next.has(targetUid)) next.delete(targetUid);
     else next.add(targetUid);
-    await updateDoc(this.roomRef, { adminUids: Array.from(next) }).catch(() => undefined);
+    await updateDoc(this.roomRef, { adminUids: Array.from(next), updatedAt: serverTimestamp() }).catch(() => undefined);
   }
 
   async kickPeer(targetUid: string): Promise<void> {
@@ -285,7 +285,7 @@ export class VoiceRoom {
     if (myRole === 'member' || (myRole === 'admin' && targetRole !== 'member')) return;
     const next = new Set(this.kickedUids);
     next.add(targetUid);
-    await updateDoc(this.roomRef, { kickedUids: Array.from(next) }).catch(() => undefined);
+    await updateDoc(this.roomRef, { kickedUids: Array.from(next), updatedAt: serverTimestamp() }).catch(() => undefined);
   }
 
   async forceMutePeer(targetUid: string, muted: boolean): Promise<void> {
@@ -296,7 +296,7 @@ export class VoiceRoom {
     const next = new Set(this.forceMutedUids);
     if (muted) next.add(targetUid);
     else next.delete(targetUid);
-    await updateDoc(this.roomRef, { forceMutedUids: Array.from(next) }).catch(() => undefined);
+    await updateDoc(this.roomRef, { forceMutedUids: Array.from(next), updatedAt: serverTimestamp() }).catch(() => undefined);
   }
 
   setMuted(muted: boolean): void {
